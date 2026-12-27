@@ -6,7 +6,7 @@ Version 1.2.2 ships no macOS build. This repository checks whether it can be bui
 
 ## What the workflow does
 
-For each platform (Linux x86_64, macOS arm64 on `macos-14`, macOS x86_64 on `macos-15-intel`):
+For each platform (Linux x86_64, macOS arm64 on `macos-15`, macOS x86_64 on `macos-15-intel`):
 
 1. **Pinned sources.** It fetches NVIDIA's source at the pinned commit and vcpkg at the commit pinned in `vcpkg.json`. Each checkout is checked against its expected commit.
 2. **Patches.** It applies `patches/*.patch`, if there are any.
