@@ -1,0 +1,17 @@
+{
+  "name": "nvattest-deps",
+  "version-string": "1.2.2",
+  "description": "Native dependencies of the nvattest CLI (NVIDIA attestation SDK 1.2.2). Versions are fixed by builtin-baseline.",
+  "builtin-baseline": "d12b26e7d4e0a3c12060997f39bd92a55ffa83e5",
+  "dependencies": [
+    {
+      "name": "curl",
+      "features": ["openssl"]
+    },
+    "libxml2",
+    "openssl",
+    "pkgconf",
+    "xmlsec",
+    "zlib"
+  ]
+}

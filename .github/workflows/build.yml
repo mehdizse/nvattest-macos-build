@@ -1,0 +1,127 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Builds the nvattest CLI (NVIDIA attestation SDK 1.2.2) on Linux, macOS arm64
+# and macOS x86_64 with the same recipe, then checks that the macOS builds
+# give exactly the same verdicts and claims as Linux on NVIDIA's sample evidence.
+name: nvattest 1.2.2 macOS build
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  NVIDIA_REPO: https://github.com/NVIDIA/attestation-sdk.git
+  NVIDIA_COMMIT: 9d12801cea8a198ea0f29640dfaf8a4017c841c5
+  VCPKG_REPO: https://github.com/microsoft/vcpkg.git
+
+jobs:
+  build:
+    name: build (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x86_64
+            os: ubuntu-24.04
+            triplet: x64-linux
+          - name: macos-arm64
+            os: macos-14
+            triplet: arm64-osx-nvat
+          - name: macos-x86_64
+            os: macos-15-intel
+            triplet: x64-osx-nvat
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            brew install ninja autoconf autoconf-archive automake libtool
+          else
+            sudo apt-get update
+            sudo apt-get install -y ninja-build autoconf autoconf-archive automake libtool pkg-config
+          fi
+          cmake --version
+          cargo --version
+
+      - name: Fetch pinned NVIDIA attestation-sdk and vcpkg sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          fetch_pinned() {
+            git init -q "$3"
+            git -C "$3" config core.autocrlf false
+            git -C "$3" remote add origin "$1"
+            git -C "$3" fetch -q --depth 1 origin "$2"
+            git -C "$3" checkout -q --detach FETCH_HEAD
+            test "$(git -C "$3" rev-parse HEAD)" = "$2"
+          }
+          VCPKG_COMMIT=$(python3 -c 'import json; print(json.load(open("vcpkg.json"))["builtin-baseline"])')
+          fetch_pinned "$NVIDIA_REPO" "$NVIDIA_COMMIT" "$RUNNER_TEMP/nvidia"
+          fetch_pinned "$VCPKG_REPO" "$VCPKG_COMMIT" "$RUNNER_TEMP/vcpkg"
+          echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
+
+      - name: Apply patches (if any)
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          for p in patches/*.patch; do
+            echo "Applying $p"
+            git -C "$RUNNER_TEMP/nvidia" apply --check "$GITHUB_WORKSPACE/$p"
+            git -C "$RUNNER_TEMP/nvidia" apply "$GITHUB_WORKSPACE/$p"
+          done
+
+      - name: Cache vcpkg binary packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: vcpkg-${{ matrix.triplet }}-${{ hashFiles('vcpkg.json', 'triplets/**') }}
+
+      - name: Bootstrap vcpkg
+        shell: bash
+        run: '"$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics'
+
+      - name: Build nvattest
+        shell: bash
+        run: bash scripts/build.sh "$RUNNER_TEMP/nvidia" "$RUNNER_TEMP/build" "${{ matrix.triplet }}"
+
+      - name: Inspect binary
+        shell: bash
+        run: bash scripts/inspect.sh "$RUNNER_TEMP/build/nvattest"
+
+      - name: Verify NVIDIA sample evidence
+        shell: bash
+        run: python3 scripts/run_cases.py "$RUNNER_TEMP/build/nvattest" "$RUNNER_TEMP/nvidia" "results-${{ matrix.name }}.json"
+
+      - name: Upload binary and verdicts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nvattest-${{ matrix.name }}
+          path: |
+            ${{ runner.temp }}/build/nvattest
+            results-${{ matrix.name }}.json
+          if-no-files-found: warn
+
+  compare:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Compare macOS verdicts with Linux
+        run: |
+          python3 scripts/compare.py \
+            artifacts/nvattest-linux-x86_64/results-linux-x86_64.json \
+            artifacts/nvattest-macos-arm64/results-macos-arm64.json \
+            artifacts/nvattest-macos-x86_64/results-macos-x86_64.json
