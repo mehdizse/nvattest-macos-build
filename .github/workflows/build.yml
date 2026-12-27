@@ -110,14 +110,23 @@ jobs:
         shell: bash
         run: python3 scripts/run_cases.py "$RUNNER_TEMP/build/nvattest" "$RUNNER_TEMP/nvidia" "results-${{ matrix.name }}.json"
 
+      # Both files go to one flat folder: an artifact made from paths in
+      # different directories keeps their common ancestor's tree, which moves
+      # the files away from where the compare job looks for them.
+      - name: Collect binary and verdicts
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p out
+          cp "$RUNNER_TEMP/build/nvattest" out/ 2>/dev/null || true
+          cp "results-${{ matrix.name }}.json" out/ 2>/dev/null || true
+
       - name: Upload binary and verdicts
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: nvattest-${{ matrix.name }}
-          path: |
-            ${{ runner.temp }}/build/nvattest
-            results-${{ matrix.name }}.json
+          path: out/
           if-no-files-found: warn
 
   compare:
