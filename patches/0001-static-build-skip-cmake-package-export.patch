@@ -1,0 +1,27 @@
+diff --git a/nv-attestation-sdk-cpp/CMakeLists.txt b/nv-attestation-sdk-cpp/CMakeLists.txt
+index 583cff9..7d2cefd 100644
+--- a/nv-attestation-sdk-cpp/CMakeLists.txt
++++ b/nv-attestation-sdk-cpp/CMakeLists.txt
+@@ -430,12 +430,16 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/include/nvat.h"
+   COMPONENT Development
+ )
+ 
+-install(EXPORT nvatTargets
+-  FILE nvatTargets.cmake
+-  NAMESPACE nvat::
+-  DESTINATION ${CMAKE_INSTALL_DATADIR}/cmake/nvat
+-  COMPONENT Development
+-)
++# A static libnvat embeds private dependencies (jwt-cpp, json, regorus) that are
++# not exported, so the CMake package export only applies to the shared library.
++if(BUILD_SHARED_LIBS)
++  install(EXPORT nvatTargets
++    FILE nvatTargets.cmake
++    NAMESPACE nvat::
++    DESTINATION ${CMAKE_INSTALL_DATADIR}/cmake/nvat
++    COMPONENT Development
++  )
++endif()
+ 
+ install(FILES
+     cmake/FindLibXml2.cmake

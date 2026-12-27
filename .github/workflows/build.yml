@@ -79,8 +79,8 @@ jobs:
             git -C "$RUNNER_TEMP/nvidia" apply "$GITHUB_WORKSPACE/$p"
           done
 
-      - name: Cache vcpkg binary packages
-        uses: actions/cache@v4
+      - name: Restore vcpkg binary packages
+        uses: actions/cache/restore@v4
         with:
           path: ~/.cache/vcpkg/archives
           key: vcpkg-${{ matrix.triplet }}-${{ hashFiles('vcpkg.json', 'triplets/**') }}
@@ -92,6 +92,15 @@ jobs:
       - name: Build nvattest
         shell: bash
         run: bash scripts/build.sh "$RUNNER_TEMP/nvidia" "$RUNNER_TEMP/build" "${{ matrix.triplet }}"
+
+      # Saved even when the nvattest build fails, so that a rerun does not
+      # rebuild OpenSSL, curl, libxml2 and xmlsec from scratch.
+      - name: Save vcpkg binary packages
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: vcpkg-${{ matrix.triplet }}-${{ hashFiles('vcpkg.json', 'triplets/**') }}
 
       - name: Inspect binary
         shell: bash
